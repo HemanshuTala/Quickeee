@@ -1,4 +1,4 @@
-import type { ComponentProps, ReactNode } from 'react'
+import type { ComponentProps, CSSProperties, ReactNode } from 'react'
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion'
 import * as Dialog from '@radix-ui/react-dialog'
 import * as Tooltip from '@radix-ui/react-tooltip'
@@ -68,22 +68,25 @@ export function AnimatedTooltip({ label, children }: { label: string; children: 
 export function JourneyProgress({ stage }: { stage: 'bag' | 'delivery' | 'payment' }) {
   const bagDone = stage !== 'bag'
   const deliveryDone = stage === 'payment'
+  const progress = stage === 'payment' ? '50%' : '0%'
+  const steps = [
+    { id: 'bag', title: 'Bag', detail: bagDone ? 'Confirmed' : 'Review items', complete: bagDone },
+    { id: 'delivery', title: 'Delivery', detail: deliveryDone ? 'Address saved' : 'Add address', complete: deliveryDone },
+    { id: 'payment', title: 'Payment', detail: 'Secure checkout', complete: false },
+  ] as const
+
   return (
-    <div className="journey-progress" aria-label="Shopping journey">
-      <div className={bagDone ? 'complete' : 'current'}>
-        <span>{bagDone ? <Check size={12} /> : '01'}</span>
-        <div><strong>Bag</strong><small>{bagDone ? 'Confirmed' : 'Review items'}</small></div>
-      </div>
-      <i />
-      <div className={deliveryDone ? 'complete' : stage === 'delivery' ? 'current' : ''}>
-        <span>{deliveryDone ? <Check size={12} /> : '02'}</span>
-        <div><strong>Delivery</strong><small>{deliveryDone ? 'Address saved' : 'Add address'}</small></div>
-      </div>
-      <i />
-      <div className={stage === 'payment' ? 'current' : ''}>
-        <span>03</span>
-        <div><strong>Payment</strong><small>Secure checkout</small></div>
-      </div>
-    </div>
+    <ol className="journey-progress" aria-label="Shopping journey" style={{ '--journey-progress': progress } as CSSProperties}>
+      <span className="journey-progress-track" aria-hidden="true" />
+      {steps.map((step) => {
+        const current = step.id === stage
+        return (
+          <li key={step.id} className={`${step.complete ? 'complete' : ''} ${current ? 'current' : ''}`} aria-current={current ? 'step' : undefined}>
+            <span className="journey-marker">{step.complete ? <Check size={13} /> : step.id === 'bag' ? '01' : step.id === 'delivery' ? '02' : '03'}</span>
+            <span className="journey-label"><strong>{step.title}</strong><small>{step.detail}</small></span>
+          </li>
+        )
+      })}
+    </ol>
   )
 }

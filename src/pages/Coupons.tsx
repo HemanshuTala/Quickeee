@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Copy, ArrowRight } from 'lucide-react'
 import { Header } from '../components/Header'
 import { coupons, products } from '../data'
@@ -8,6 +9,7 @@ import { toast } from 'sonner'
 import { motion } from 'framer-motion'
 
 export function Coupons() {
+  const navigate = useNavigate()
   const cart = useStore((state) => state.cart)
   const coupon = useStore((state) => state.coupon)
   const setCoupon = useStore((state) => state.setCoupon)
@@ -38,6 +40,7 @@ export function Coupons() {
     setCoupon(found)
     const saving = calculatePricing(cart, products, found).couponDiscount
     toast.success(`${found.code} applied · You save ${formatInr(saving)}`)
+    navigate('/bag')
   }
 
   async function copyCode(value: string) {
@@ -61,6 +64,7 @@ export function Coupons() {
           {item.minOrder > 0 ? `Minimum order ${formatInr(item.minOrder)}` : 'No minimum order'}
           {item.maxDiscount ? ` · Maximum saving ${formatInr(item.maxDiscount)}` : ''}
         </p>
+        <p className="coupon-expiry">{status === 'Expired' ? 'Expired' : 'Expires'} {new Date(`${item.expiresAt}T00:00:00Z`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })}</p>
         <div className="coupon-code"><strong>{item.code}</strong><button aria-label={`Copy ${item.code}`} onClick={() => copyCode(item.code)}><Copy size={15} /></button></div>
         {status && <p className="coupon-status">{status}</p>}
       </div>

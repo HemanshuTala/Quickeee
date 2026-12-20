@@ -10,7 +10,12 @@ export type Pricing = {
   subtotal: number
 }
 
-export function calculatePricing(items: CartItem[], products: Product[], coupon?: Coupon): Pricing {
+function couponExpired(expiresAt: string, now: number) {
+  const expiryDate = Date.parse(`${expiresAt}T00:00:00.000Z`)
+  return !Number.isFinite(expiryDate) || now >= expiryDate + 86400000
+}
+
+export function calculatePricing(items: CartItem[], products: Product[], coupon?: Coupon, now = Date.now()): Pricing {
   let totalMrp = 0
   let subtotal = 0
   for (const item of items) {
@@ -22,8 +27,7 @@ export function calculatePricing(items: CartItem[], products: Product[], coupon?
 
   let couponDiscount = 0
   if (coupon) {
-    const expired = new Date(coupon.expiresAt).getTime() < Date.now()
-    if (!expired && subtotal >= coupon.minOrder) {
+    if (!couponExpired(coupon.expiresAt, now) && subtotal >= coupon.minOrder) {
       couponDiscount = coupon.type === 'percent'
         ? Math.floor(subtotal * coupon.value / 100)
         : coupon.value
@@ -38,8 +42,8 @@ export function calculatePricing(items: CartItem[], products: Product[], coupon?
   return { totalMrp, productDiscount, couponDiscount, delivery, payable, savings: productDiscount + couponDiscount, subtotal }
 }
 
-export function couponStatus(coupon: Coupon, subtotal: number) {
-  if (new Date(coupon.expiresAt).getTime() < Date.now()) return 'Expired'
+export function couponStatus(coupon: Coupon, subtotal: number, now = Date.now()) {
+  if (couponExpired(coupon.expiresAt, now)) return 'Expired'
   if (subtotal < coupon.minOrder) return `Add ${formatInr(coupon.minOrder - subtotal)} more`
   return 'Available'
 }

@@ -12,11 +12,12 @@ export function Bag() {
   const cart = useStore((state) => state.cart)
   const coupon = useStore((state) => state.coupon)
   const setQuantity = useStore((state) => state.setQuantity)
+  const changeVariant = useStore((state) => state.changeVariant)
   const removeItem = useStore((state) => state.removeItem)
   const undoRemove = useStore((state) => state.undoRemove)
   const setCoupon = useStore((state) => state.setCoupon)
   const pricing = calculatePricing(cart, products, coupon)
-  const progress = Math.min(100, (pricing.subtotal / 99900) * 100)
+  const progress = Math.min(100, (pricing.subtotal / 100000) * 100)
 
   function remove(productId: string, variantId: string, name: string) {
     removeItem(productId, variantId)
@@ -26,6 +27,17 @@ export function Bag() {
         <button onClick={() => { undoRemove(); toast.dismiss(id); toast.success('Item restored to your bag') }}>Undo</button>
       </div>
     ), { id: `removed-${productId}-${variantId}`, duration: 5000 })
+  }
+
+  function updateVariant(productId: string, currentVariantId: string, nextVariantId: string, stockLimit: number) {
+    const currentItem = cart.find((item) => item.productId === productId && item.variantId === currentVariantId)
+    const nextItem = cart.find((item) => item.productId === productId && item.variantId === nextVariantId)
+    if (!currentItem || currentItem.quantity + (nextItem?.quantity ?? 0) > stockLimit) {
+      toast.error('There is not enough stock to switch to that variant')
+      return
+    }
+    changeVariant(productId, currentVariantId, nextVariantId, stockLimit)
+    toast.success('Bag variant updated')
   }
 
   return (
@@ -49,7 +61,28 @@ export function Bag() {
                     <div className="bag-item-details">
                       <p className="product-brand">{product.brand}</p>
                       <h3>{product.name}</h3>
-                      <p className="variant-label">Size / {variant?.label}</p>
+                      <p className="variant-label">Variant / {variant?.label}</p>
+                      <div className="variant-row bag-variant-row" role="group" aria-label={`Change variant for ${product.name}`}>
+                        {product.variants.map((option) => {
+                          const existing = cart.find((entry) => entry.productId === item.productId && entry.variantId === option.id)
+                          const isCurrent = option.id === item.variantId
+                          const unavailable = option.stock === 0 || (!isCurrent && item.quantity + (existing?.quantity ?? 0) > option.stock)
+                          return (
+                            <button
+                              key={option.id}
+                              type="button"
+                              className={isCurrent ? 'selected' : ''}
+                              aria-label={`${option.label}${isCurrent ? ', selected' : ''}`}
+                              aria-pressed={isCurrent}
+                              disabled={isCurrent || unavailable}
+                              title={option.stock === 0 ? 'Out of stock' : unavailable ? 'Not enough stock for this quantity' : option.label}
+                              onClick={() => updateVariant(item.productId, item.variantId, option.id, option.stock)}
+                            >
+                              {option.label}
+                            </button>
+                          )
+                        })}
+                      </div>
                       <div className="bag-item-actions">
                         <div className="quantity">
                           <button aria-label="Decrease quantity" disabled={item.quantity <= 1} onClick={() => setQuantity(item.productId, item.variantId, item.quantity - 1)}><Minus size={14} /></button>
@@ -68,7 +101,7 @@ export function Bag() {
             <aside className="summary-card">
               <h2>Order summary</h2>
               <div className="delivery-progress">
-                <div><span>{pricing.subtotal >= 99900 ? 'You unlocked free delivery' : `${formatInr(99900 - pricing.subtotal)} away from free delivery`}</span><strong>{pricing.delivery === 0 ? 'FREE' : formatInr(pricing.delivery)}</strong></div>
+                <div><span>{pricing.subtotal > 99900 ? 'You unlocked free delivery' : `${formatInr(Math.max(0, 100000 - pricing.subtotal))} away from free delivery`}</span><strong>{pricing.delivery === 0 ? 'FREE' : formatInr(pricing.delivery)}</strong></div>
                 <div className="progress-track"><span style={{ width: `${progress}%` }} /></div>
               </div>
               {coupon ? (

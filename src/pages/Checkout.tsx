@@ -11,6 +11,11 @@ import { useStore } from '../store'
 import { calculatePricing, formatInr } from '../lib/pricing'
 import { toast } from 'sonner'
 import { AnimatedNumber, JourneyProgress } from '../components/motion-system'
+import { formatCardExpiry, formatCardNumber, getCardBrand, isValidCardExpiry, isValidMockCard, isValidUpi } from '../lib/payment-validation'
+
+const upiProviders = ['Google Pay', 'PhonePe', 'Paytm'] as const
+const banks = ['State Bank of India', 'HDFC Bank', 'ICICI Bank', 'Axis Bank', 'Kotak Mahindra Bank', 'Punjab National Bank', 'Yes Bank']
+const popularBanks = banks.slice(0, 3)
 
 const addressSchema = z.object({
   name: z.string().trim().min(2, 'Enter a valid name'),
@@ -33,16 +38,39 @@ export function Checkout() {
   const [payment, setPayment] = useState<'upi' | 'card' | 'netbanking' | 'cod'>('upi')
   const [editing, setEditing] = useState(!address)
   const [upi, setUpi] = useState('')
-  const [card, setCard] = useState({ number: '', expiry: '', cvv: '' })
+  const [upiApp, setUpiApp] = useState<(typeof upiProviders)[number] | null>(null)
+  const [card, setCard] = useState({ number: '', expiry: '', cvv: '', name: '' })
+  const [bank, setBank] = useState('')
   const [failure, setFailure] = useState(false)
   const [processing, setProcessing] = useState(false)
-  const [cardError, setCardError] = useState('')
-  const [upiError, setUpiError] = useState('')
   const [summaryOpen, setSummaryOpen] = useState(false)
   const { register, handleSubmit, formState: { errors } } = useForm<AddressForm>({
     defaultValues: address,
     resolver: zodResolver(addressSchema),
   })
+  const upiValid = isValidUpi(upi)
+  const cardDigits = card.number.replace(/\D/g, '')
+  const cardBrand = getCardBrand(card.number)
+  const cardNumberValid = cardDigits.length === 16 && Boolean(cardBrand)
+  const cardExpiryValid = isValidCardExpiry(card.expiry)
+  const cardCvvValid = /^\d{3}$/.test(card.cvv)
+  const cardNameValid = card.name.trim().length >= 2
+  const cardValid = isValidMockCard(card)
+  const paymentValid = payment === 'upi'
+    ? Boolean(upiApp) || upiValid
+    : payment === 'card'
+      ? cardValid
+      : payment === 'netbanking'
+        ? Boolean(bank)
+        : pricing.payable < 500000
+  const canPay = Boolean(address) && !editing && paymentValid
+  const paymentHint = !address || editing
+    ? 'Save your delivery address to enable payment.'
+    : payment === 'cod' && pricing.payable >= 500000
+      ? 'Cash on delivery is unavailable above ₹5,000.'
+      : paymentValid
+        ? 'Demo payment only. No real payment is processed.'
+        : 'Complete the selected payment details to continue.'
 
   function saveAddress(data: AddressForm) {
     const result = addressSchema.safeParse(data)
@@ -54,25 +82,14 @@ export function Checkout() {
 
   async function pay() {
     if (processing) return
-    if (!address) { setEditing(true); toast.error('Save a delivery address first'); return }
-    if (payment === 'upi' && !/^[\w.-]+@[\w.-]+$/.test(upi)) { setUpiError('Enter a valid UPI ID, for example name@bank'); return }
-    setUpiError('')
-    if (payment === 'card') {
-      const expiryValid = /^(0[1-9]|1[0-2])\/\d{2}$/.test(card.expiry)
-      const [month, year] = card.expiry.split('/')
-      const expiryDate = year ? new Date(2000 + Number(year), Number(month), 0, 23, 59, 59) : null
-      if (!/^\d{16}$/.test(card.number) || !expiryValid || !expiryDate || expiryDate < new Date() || !/^\d{3}$/.test(card.cvv)) {
-        setCardError('Check the fictional card number, expiry and 3-digit CVV')
-        return
-      }
-      setCardError('')
-    }
+    if (!address || editing) { setEditing(true); toast.error('Save a delivery address first'); return }
+    if (!paymentValid) return
     if (payment === 'cod' && pricing.payable >= 500000) { toast.error('Cash on delivery is unavailable above ₹5,000'); return }
     setProcessing(true)
     setFailure(false)
     const loadingToast = toast.loading('Connecting to the demo payment service…')
     await new Promise((resolve) => setTimeout(resolve, 900))
-    const shouldFail = payment !== 'cod' && upi.toLowerCase().includes('fail')
+    const shouldFail = payment === 'upi' && !upiApp && upi.toLowerCase().includes('fail')
     toast.dismiss(loadingToast)
     setProcessing(false)
     if (shouldFail) { setFailure(true); toast.error('Payment failed. Your bag is unchanged.'); return }
@@ -137,11 +154,43 @@ export function Checkout() {
                   </button>
                 ))}
               </div>
-              {payment === 'upi' && <div className="payment-detail"><label>UPI ID<input value={upi} onChange={(e) => { setUpi(e.target.value); setUpiError('') }} placeholder="name@bank" aria-invalid={Boolean(upiError)} /></label>{upiError && <p className="field-error" role="alert">{upiError}</p>}{upi && !/^[\w.-]+@[\w.-]+$/.test(upi) && !upiError && <p className="field-error">Enter a valid UPI ID</p>}<p>Use a fictional ID ending with <strong>@bank</strong>. Add <strong>fail</strong> to simulate failure.</p></div>}
-              {payment === 'card' && <div className="payment-detail card-fields"><label>Card number<input value={card.number} onChange={(e) => setCard({ ...card, number: e.target.value.replace(/\D/g, '').slice(0, 16) })} placeholder="16 digits" inputMode="numeric" /></label><label>Expiry<input value={card.expiry} onChange={(e) => setCard({ ...card, expiry: e.target.value })} placeholder="MM/YY" /></label><label>CVV<input type="password" value={card.cvv} onChange={(e) => setCard({ ...card, cvv: e.target.value.replace(/\D/g, '').slice(0, 3) })} placeholder="3 digits" /></label><p>Never enter real card information.</p></div>}
-              {payment === 'card' && cardError && <p className="field-error" role="alert">{cardError}</p>}
-              {payment === 'netbanking' && <div className="payment-detail"><label>Choose bank<select><option>Fictional Bank</option><option>Demo Bank</option></select></label></div>}
+              {payment === 'upi' && (
+                <div className="payment-detail">
+                  <div className="upi-app-picker">
+                    <span>Pay with an app</span>
+                    <div className="upi-apps" role="group" aria-label="Choose a UPI app">
+                      {upiProviders.map((provider) => (
+                        <button key={provider} type="button" className={upiApp === provider ? 'selected' : ''} aria-pressed={upiApp === provider} onClick={() => { setUpiApp(provider); setUpi('') }}>{provider}</button>
+                      ))}
+                    </div>
+                  </div>
+                  <p className="payment-divider">Or pay with a UPI ID</p>
+                  <label>UPI ID<input value={upi} onChange={(event) => { setUpi(event.target.value); setUpiApp(null) }} placeholder="name@bank" aria-invalid={upi.length > 0 && !upiValid} aria-describedby="upi-help" /></label>
+                  {upi.length > 0 && !upiValid && <p className="field-error" role="alert">Enter a valid UPI ID, for example name@bank.</p>}
+                  <p id="upi-help">Choose an app or enter a demo UPI ID. Include <strong>fail</strong> in the ID to test payment failure.</p>
+                </div>
+              )}
+              {payment === 'card' && (
+                <div className="payment-detail card-fields">
+                  <label>Card number{cardBrand && <span className="card-brand" aria-live="polite">{cardBrand} detected</span>}<input value={card.number} onChange={(event) => setCard({ ...card, number: formatCardNumber(event.target.value) })} placeholder="0000 0000 0000 0000" inputMode="numeric" autoComplete="off" aria-invalid={card.number.length > 0 && !cardNumberValid} />{card.number && !cardNumberValid && <small className="field-error">Enter a supported 16-digit card number.</small>}</label>
+                  <label>Expiry<input value={card.expiry} onChange={(event) => setCard({ ...card, expiry: formatCardExpiry(event.target.value) })} placeholder="MM/YY" inputMode="numeric" autoComplete="off" aria-invalid={card.expiry.length > 0 && !cardExpiryValid} />{card.expiry && !cardExpiryValid && <small className="field-error">Enter a valid future date in MM/YY format.</small>}</label>
+                  <label>CVV<input type="password" value={card.cvv} onChange={(event) => setCard({ ...card, cvv: event.target.value.replace(/\D/g, '').slice(0, 3) })} placeholder="3 digits" inputMode="numeric" autoComplete="off" aria-invalid={card.cvv.length > 0 && !cardCvvValid} />{card.cvv && !cardCvvValid && <small className="field-error">Enter the 3-digit demo CVV.</small>}</label>
+                  <label>Name on card<input value={card.name} onChange={(event) => setCard({ ...card, name: event.target.value })} placeholder="Demo shopper" autoComplete="off" aria-invalid={card.name.length > 0 && !cardNameValid} />{card.name.length > 0 && !cardNameValid && <small className="field-error">Enter the cardholder name.</small>}</label>
+                  <p>Demo only. Never enter real card details. Supported: Visa, Mastercard and RuPay.</p>
+                </div>
+              )}
+              {payment === 'netbanking' && (
+                <div className="payment-detail bank-selection">
+                  <span>Popular banks</span>
+                  <div className="bank-quick-picks" role="group" aria-label="Popular banks">
+                    {popularBanks.map((bankName) => <button key={bankName} type="button" className={bank === bankName ? 'selected' : ''} aria-pressed={bank === bankName} onClick={() => setBank(bankName)}>{bankName}</button>)}
+                  </div>
+                  <label htmlFor="checkout-bank">All banks<select id="checkout-bank" value={bank} onChange={(event) => setBank(event.target.value)}><option value="">Select a bank</option>{banks.map((bankName) => <option key={bankName} value={bankName}>{bankName}</option>)}</select></label>
+                  <p>Choose a bank to continue with the secure demo payment.</p>
+                </div>
+              )}
               {failure && <div className="payment-error" role="alert"><strong>Payment could not be completed.</strong><p>No amount was deducted. Check your details and retry.</p></div>}
+              <p className="payment-ready-hint" aria-live="polite">{paymentHint}</p>
             </section>
           </div>
           <aside className="checkout-summary">
@@ -154,16 +203,16 @@ export function Checkout() {
               })}
               <dl className="price-list"><div><dt>Subtotal</dt><dd>{formatInr(pricing.subtotal)}</dd></div>{coupon && <div><dt>Coupon</dt><dd className="saving">−{formatInr(pricing.couponDiscount)}</dd></div>}<div><dt>Delivery</dt><dd>{pricing.delivery === 0 ? 'Free' : formatInr(pricing.delivery)}</dd></div></dl>
               <div className="summary-total"><div><span>Amount payable</span><strong><AnimatedNumber value={pricing.payable} format={formatInr} /></strong></div></div>
-              <button className="primary-button pay-button" onClick={pay} disabled={processing || (payment === 'cod' && pricing.payable >= 500000)}>{processing ? 'Processing securely…' : <>Pay <AnimatedNumber value={pricing.payable} format={formatInr} /></>}</button>
-              <p className="secure-note">256-bit secure mock checkout</p>
+              <button className="primary-button pay-button" onClick={pay} disabled={processing || !canPay}>{processing ? 'Processing securely…' : <>{failure ? 'Retry payment' : 'Pay'} <AnimatedNumber value={pricing.payable} format={formatInr} /></>}</button>
+              <p className="secure-note">Mock payment only · No real payment is processed</p>
             </div>
           </aside>
         </div>
       </main>
       <div className="mobile-pay-dock" aria-label="Payment action">
         <div><span>Amount payable</span><strong>{formatInr(pricing.payable)}</strong></div>
-        <button className="primary-button" onClick={pay} disabled={processing || (payment === 'cod' && pricing.payable >= 500000)}>
-          {processing ? 'Processing…' : `Pay ${formatInr(pricing.payable)}`}
+        <button className="primary-button" onClick={pay} disabled={processing || !canPay}>
+          {processing ? 'Processing…' : `${failure ? 'Retry payment' : 'Pay'} ${formatInr(pricing.payable)}`}
         </button>
       </div>
       <AnimatePresence>{processing && <motion.div className="processing-overlay" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}><motion.div className="processing-card" initial={{ y: 12, opacity: 0 }} animate={{ y: 0, opacity: 1 }}><LoaderCircle className="processing-spinner" size={27} /><p className="eyebrow">One moment</p><h2>Confirming your payment.</h2><span>Please keep this page open while we talk to the demo payment service.</span></motion.div></motion.div>}</AnimatePresence>

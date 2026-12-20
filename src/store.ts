@@ -9,6 +9,7 @@ type Store = {
   address?: Address
   removedItem?: CartItem
   addItem: (productId: string, variantId: string) => void
+  changeVariant: (productId: string, currentVariantId: string, nextVariantId: string, stockLimit: number) => void
   setQuantity: (productId: string, variantId: string, quantity: number) => void
   removeItem: (productId: string, variantId: string) => void
   undoRemove: () => void
@@ -27,6 +28,25 @@ export const useStore = create<Store>()(persist((set) => ({
       cart: existing
         ? state.cart.map((item) => item === existing ? { ...item, quantity: item.quantity + 1 } : item)
         : [...state.cart, { productId, variantId, quantity: 1 }],
+    }
+  }),
+  changeVariant: (productId, currentVariantId, nextVariantId, stockLimit) => set((state) => {
+    if (currentVariantId === nextVariantId) return state
+    const currentItem = state.cart.find((item) => item.productId === productId && item.variantId === currentVariantId)
+    if (!currentItem) return state
+    const targetItem = state.cart.find((item) => item.productId === productId && item.variantId === nextVariantId)
+    if (currentItem.quantity + (targetItem?.quantity ?? 0) > stockLimit) return state
+    if (!targetItem) {
+      return {
+        cart: state.cart.map((item) => item === currentItem ? { ...item, variantId: nextVariantId } : item),
+      }
+    }
+    return {
+      cart: state.cart.flatMap((item) => {
+        if (item === currentItem) return []
+        if (item === targetItem) return [{ ...item, quantity: item.quantity + currentItem.quantity }]
+        return [item]
+      }),
     }
   }),
   setQuantity: (productId, variantId, quantity) => set((state) => ({

@@ -24,9 +24,13 @@ describe('calculatePricing', () => {
     expect(result.payable).toBe(84900)
   })
 
-  it('removes delivery at ₹999', () => {
-    const result = calculatePricing([{ productId: 'test', variantId: 'm', quantity: 2 }], [product])
-    expect(result.delivery).toBe(0)
+  it('charges delivery at ₹999 and removes it above ₹999', () => {
+    const atThreshold = { ...product, mrp: 99900, price: 99900 }
+    const overThreshold = { ...product, mrp: 99901, price: 99901 }
+    const atResult = calculatePricing([{ productId: 'test', variantId: 'm', quantity: 1 }], [atThreshold])
+    const overResult = calculatePricing([{ productId: 'test', variantId: 'm', quantity: 1 }], [overThreshold])
+    expect(atResult.delivery).toBe(4900)
+    expect(overResult.delivery).toBe(0)
   })
 
   it('enforces percentage coupon maximum discount', () => {
@@ -51,5 +55,14 @@ describe('calculatePricing', () => {
     const coupon: Coupon = { code: 'OLD', title: 'Old', description: '', type: 'flat', value: 50000, minOrder: 0, expiresAt: '2024-01-01' }
     const result = calculatePricing([{ productId: 'test', variantId: 'm', quantity: 2 }], [product], coupon)
     expect(result.couponDiscount).toBe(0)
+  })
+
+  it('keeps coupons valid through their listed expiry date', () => {
+    const coupon: Coupon = { code: 'DATE', title: 'Date', description: '', type: 'flat', value: 10000, minOrder: 0, expiresAt: '2027-12-31' }
+    const items = [{ productId: 'test', variantId: 'm', quantity: 1 }]
+    const onExpiryDate = calculatePricing(items, [product], coupon, Date.parse('2027-12-31T12:00:00Z'))
+    const afterExpiryDate = calculatePricing(items, [product], coupon, Date.parse('2028-01-01T00:00:00Z'))
+    expect(onExpiryDate.couponDiscount).toBe(10000)
+    expect(afterExpiryDate.couponDiscount).toBe(0)
   })
 })

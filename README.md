@@ -44,11 +44,12 @@ npm run lint
 npm test
 npm run dev
 npm run preview
+npm run package:netlify
 ```
 
 ## Mock payments
 
-Use fictional information only. A UPI ID in the form `name@bank` succeeds; including `fail` in the UPI ID demonstrates failure and retry. Card validation accepts only a 16-digit fictional number, current/future MM/YY expiry and a 3-digit CVV. COD is disabled when the payable amount is ₹5,000 or more.
+Use fictional information only. UPI offers Google Pay, PhonePe, Paytm and a demo ID; including `fail` in the ID demonstrates failure and retry. Card validation accepts a supported 16-digit Visa, Mastercard or RuPay demo number, a future MM/YY expiry, a 3-digit CVV and a cardholder name. Card details stay in memory and are never saved. Net banking and COD are mocked; COD is disabled when the payable amount is ₹5,000 or more.
 
 ## Design decisions
 
@@ -56,8 +57,8 @@ The warm ivory, deep ink and fresh lime system creates an editorial Indian retai
 
 ## Known limitations
 
-Products and payments are mocked. Images use remote Unsplash URLs. Checkout is not connected to a real courier or payment provider.
+Products and payments are mocked. Product photography is bundled locally. Checkout is not connected to a real courier or payment provider.
 
 ## Future improvements
 
-Add real image assets and a content backend, server-side pricing verification, product detail routes, accessible multi-step checkout and end-to-end Playwright coverage.
+Add a content backend, server-side pricing verification, product detail routes and end-to-end Playwright coverage.

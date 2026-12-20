@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
-    "package:netlify": "npm run build && powershell -NoProfile -Command \"if (Test-Path quickeee-netlify.zip) { Remove-Item quickeee-netlify.zip }; Compress-Archive -Path dist/* -DestinationPath quickeee-netlify.zip -Force\"",
+    "package:netlify": "npm run build && powershell -NoProfile -File scripts/package-netlify.ps1",
     "lint": "oxlint",
     "preview": "vite preview",
     "test": "vitest run"

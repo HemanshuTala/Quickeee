@@ -30,7 +30,7 @@ Desktop uses multi-column editorial grids and sticky summaries. Mobile uses 360â
 
 ## Trade-offs
 
-The build prioritizes a reliable finished experience over backend fidelity or broad catalog features. Remote stock photos and a local mock payment service keep the build self-contained while demonstrating complete interaction flows.
+The build prioritizes a reliable finished experience over backend fidelity or broad catalog features. Bundled product and campaign photography and a local mock payment service keep the build self-contained while demonstrating complete interaction flows.
 
 ## Future improvements
 

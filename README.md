@@ -2,6 +2,11 @@
 
 Quickeee is a polished, responsive Indian ecommerce storefront built as a five-screen React experience.
 
+## Live project
+
+- Storefront: https://adorable-tanuki-6f9b3a.netlify.app/
+- Source repository: https://github.com/HemanshuTala/Quickeee
+
 ## Features
 
 - Editorial product discovery with search, categories, sorting, variants and wishlist
